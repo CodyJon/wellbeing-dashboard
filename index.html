@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Well-Being Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --red: #CC0000;
+    --gold: #C8A84B;
+    --dark: #1a1a1a;
+    --panel: #242424;
+    --border: #333;
+    --muted: #888;
+    --cody: #C8A84B;
+    --brit: #CC0000;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--dark);
+    color: #e8e8e8;
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 1000; opacity: 0.4;
+  }
+
+  header {
+    padding: 48px 48px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .header-left h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 400;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+  }
+
+  .header-left h1 em {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .header-subtitle {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .header-stats {
+    display: flex; gap: 32px;
+  }
+
+  .hstat {
+    text-align: right;
+  }
+  .hstat-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 32px;
+    color: var(--gold);
+    line-height: 1;
+  }
+  .hstat-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 2px;
+  }
+
+  .legend-bar {
+    padding: 14px 48px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    border-bottom: 1px solid var(--border);
+    background: #1e1e1e;
+  }
+
+  .legend-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 500;
+  }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+  }
+
+  /* Filters */
+  .controls {
+    padding: 20px 48px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .controls label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  select {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: #e8e8e8;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus { border-color: var(--gold); }
+
+  .btn-group {
+    display: flex; gap: 6px;
+  }
+  .btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .btn:hover { border-color: var(--gold); color: #e8e8e8; }
+  .btn.active { background: var(--gold); border-color: var(--gold); color: var(--dark); }
+
+  /* Grid */
+  .main {
+    padding: 32px 48px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  @media (max-width: 1100px) { .main { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 700px) { .main { grid-template-columns: 1fr; padding: 20px; } header { padding: 24px; } .controls { padding: 16px 20px; } .legend-bar { padding: 12px 20px; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--gold), transparent);
+    opacity: 0.6;
+  }
+
+  .card.span-2 { grid-column: span 2; }
+  .card.span-3 { grid-column: span 3; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card:nth-child(1) { animation-delay: 0.05s; }
+  .card:nth-child(2) { animation-delay: 0.1s; }
+  .card:nth-child(3) { animation-delay: 0.15s; }
+  .card:nth-child(4) { animation-delay: 0.2s; }
+  .card:nth-child(5) { animation-delay: 0.25s; }
+  .card:nth-child(6) { animation-delay: 0.3s; }
+
+  .card-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 20px;
+  }
+
+  /* Big number cards */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .stat-box {
+    background: #1e1e1e;
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    border: 1px solid #2d2d2d;
+  }
+
+  .stat-box .person-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 10px;
+  }
+  .stat-box .person-label .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .stat-box .big-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 36px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .stat-box .big-label {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .stat-box.gold .big-num { color: var(--gold); }
+  .stat-box.red .big-num { color: var(--brit); }
+  .stat-box.both .big-num { color: #e8e8e8; }
+
+  /* Chart containers */
+  .chart-wrap {
+    position: relative;
+    height: 200px;
+  }
+  .chart-wrap.tall { height: 260px; }
+
+  /* Mood meter */
+  .mood-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 14px;
+    gap: 12px;
+  }
+  .mood-row:last-child { margin-bottom: 0; }
+
+  .mood-person {
+    font-size: 12px;
+    font-weight: 600;
+    width: 52px;
+    flex-shrink: 0;
+  }
+  .mood-bar-bg {
+    flex: 1;
+    height: 32px;
+    background: #1e1e1e;
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+  .mood-bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    padding-left: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dark);
+    transition: width 1s ease;
+  }
+  .mood-val {
+    font-family: 'DM Serif Display', serif;
+    font-size: 18px;
+    width: 36px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* Streaks */
+  .streak-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .streak-item {
+    background: #1e1e1e;
+    border-radius: 8px;
+    padding: 14px;
+    border: 1px solid #2d2d2d;
+  }
+  .streak-icon { font-size: 22px; margin-bottom: 6px; }
+  .streak-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 28px;
+    color: var(--gold);
+    line-height: 1;
+  }
+  .streak-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  /* Praise wall */
+  .praise-scroll {
+    max-height: 220px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .praise-entry {
+    padding: 12px 0;
+    border-bottom: 1px solid #2d2d2d;
+    display: flex;
+    gap: 12px;
+  }
+  .praise-entry:last-child { border-bottom: none; }
+  .praise-meta {
+    flex-shrink: 0;
+    text-align: right;
+  }
+  .praise-date { font-size: 11px; color: var(--muted); }
+  .praise-who {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 20px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .praise-who.cody { background: rgba(200,168,75,0.2); color: var(--gold); }
+  .praise-who.brit { background: rgba(204,0,0,0.2); color: #ff6666; }
+  .praise-text {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #ccc;
+    flex: 1;
+  }
+
+  /* Heatmap */
+  .heatmap-wrap {
+    overflow-x: auto;
+  }
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: repeat(52, 1fr);
+    gap: 3px;
+    min-width: 600px;
+  }
+  .hm-cell {
+    aspect-ratio: 1;
+    border-radius: 2px;
+    background: #2a2a2a;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .hm-cell:hover { transform: scale(1.5); z-index: 10; }
+  .hm-tooltip {
+    position: fixed;
+    background: #333;
+    border: 1px solid var(--gold);
+    color: #e8e8e8;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 9999;
+    display: none;
+    max-width: 200px;
+  }
+
+  /* Footer */
+  footer {
+    padding: 24px 48px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<div class="hm-tooltip" id="tooltip"></div>
+
+<header>
+  <div class="header-left">
+    <h1>Daily Well-Being<br><em>Check-In Dashboard</em></h1>
+    <p class="header-subtitle">University of Calgary · Residence Facilities</p>
+  </div>
+  <div class="header-stats">
+    <div class="hstat">
+      <div class="hstat-num" id="totalEntries">—</div>
+      <div class="hstat-label">Total Check-ins</div>
+    </div>
+    <div class="hstat">
+      <div class="hstat-num" id="dateSpan">—</div>
+      <div class="hstat-label">Days Tracked</div>
+    </div>
+  </div>
+</header>
+
+<div class="legend-bar">
+  <div class="legend-item"><div class="legend-dot" style="background:var(--cody)"></div>Cody Cyr</div>
+  <div class="legend-item"><div class="legend-dot" style="background:var(--brit)"></div>Brittanie Walker-Reid</div>
+  <span style="flex:1"></span>
+  <span style="font-size:12px; color:var(--muted)">Scores: 1 (low) → 5 (high)</span>
+</div>
+
+<div class="controls">
+  <label>Period</label>
+  <div class="btn-group">
+    <button class="btn" onclick="setPeriod('all',this)">All Time</button>
+    <button class="btn" onclick="setPeriod('90',this)">90 Days</button>
+    <button class="btn active" onclick="setPeriod('30',this)">30 Days</button>
+    <button class="btn" onclick="setPeriod('7',this)">7 Days</button>
+  </div>
+  <label style="margin-left:16px">Metric</label>
+  <select id="metricSelect" onchange="updateCharts()">
+    <option value="feeling">Mood / Feeling</option>
+    <option value="stress">Stress Level</option>
+    <option value="productivity">Productivity</option>
+  </select>
+</div>
+
+<div class="main" id="mainGrid">
+
+  <!-- Averages Card -->
+  <div class="card">
+    <div class="card-title">Average Scores — Current Period</div>
+    <div id="avgContent"></div>
+  </div>
+
+  <!-- Trend Line Chart -->
+  <div class="card span-2">
+    <div class="card-title">Trend Over Time</div>
+    <div class="chart-wrap">
+      <canvas id="trendChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Distribution -->
+  <div class="card">
+    <div class="card-title">Score Distribution</div>
+    <div class="chart-wrap">
+      <canvas id="distChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Breaks & Activity -->
+  <div class="card">
+    <div class="card-title">Breaks Taken & Physical Activity</div>
+    <div id="habitsContent"></div>
+  </div>
+
+  <!-- Monthly Averages -->
+  <div class="card">
+    <div class="card-title">Monthly Average — All Metrics</div>
+    <div class="chart-wrap">
+      <canvas id="monthlyChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Heatmap -->
+  <div class="card span-3">
+    <div class="card-title">Check-in Heatmap — Activity Calendar</div>
+    <div class="heatmap-wrap">
+      <div class="heatmap-grid" id="heatmapGrid"></div>
+    </div>
+  </div>
+
+  <!-- Praise Wall -->
+  <div class="card span-3">
+    <div class="card-title">✨ Daily Praise Wall — Recent Shoutouts</div>
+    <div class="praise-scroll" id="praiseWall"></div>
+  </div>
+
+</div>
+
+<footer>
+  <span>University of Calgary · Residence Facilities Management</span>
+  <span id="footerDate"></span>
+</footer>
+
+<script>
+const RAW_DATA = [{"date": "2026-03-11", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Obvs Plamen has such a big heart, made me feel special, the group of guys in general.\n\nAlso thanks to you for all the love for this group and the hotel stays! we appreciate it :)"}, {"date": "2026-03-10", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "I count room inspections as physical activity :P\n\nOf course everyone who came out to room inspections. Caroline was a rockstar and we had some really fun and some really not fun chats with students. I am grateful to the student who made her walls into a campus student engagement art gallery. My heart exploded. Unreal!"}, {"date": "2026-03-10", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Taylor, and all the lovely folks for room inspections! :)"}, {"date": "2026-03-09", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 1, "praise": "DKI rapid response been dealing with them closely lately and they are great! Makes my life easier"}, {"date": "2026-03-09", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Had a really great meeting with Derek today. We talked about continuing to populate the Wins and Achievements Tracker. It's going to be well past 100 very soon. Derek has done SO MUCH to improve his dept!"}, {"date": "2026-03-05", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 0, "productivity": 3, "physical": 1, "praise": "Thanks for always thinking of my team and infusing the love into them, they really do love you as you can tell and would do anything for you :) THE Birth MOTHER!!\n\nAlso thanks to Terry for helping me steal a broken cabinet today to load into my truck I am going to fix for my storage haha"}, {"date": "2026-03-05", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 5, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Thank you for the egg and coffee this morning. Always good to start the day with protein, good laughs, and meaningful, impactful conversation. I also want to thank Angela because in addition to being jacked and amazing in every way a woman can be amazing, I am grateful for her loving support and management of you. I'm sure the Coach Cody I know and appreciate wouldn't be the incredible man he is everyday if it wasn't for his queen ensuring he keeps the bar high. Back in Ottawa I used to host an annual Christmas BINGO at my house for my team members, former team members, and their partners. At dinner I used to toast the partners first for supporting my team in supporting our students. It's a real deal thing for sure and not easy for a spouse of someone working in residence services. Send her my love and remind her we will be BFFs soon from \"The Birth Mother\" LOL"}, {"date": "2026-03-04", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Thank you for giving me a me a nest office to do creative brainstorming in! So fun! I would like that office an Richie\u2019s old office so that\u2019s 3 keys from gatekeeper Keith :) I would also like to thank Chester for his warm cuddly, squishy, chubby support to manage the overwhelm of the exercise. Janice is working insanely hard right now. It\u2019s crazy what she is trying to do. It\u2019s a lot. I actually feel for her. Eric Brenner liaised with lawyers for me to get a formal letter to end the contract with Aloft early. I don\u2019t enjoy liaising with lawyers so that was very helpful of him. ARCHIBUS Mark is the sweetest man on the planet. After our meeting he offered to drive me to the dining centre from Physical Plant because it was really cold! I was grateful. The man is Mr Dressup. I love him."}, {"date": "2026-03-04", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Thanks for showing my the vision board and getting my creative juices going friend, super exciting!! :) I appreicate you extending this to my end as well."}, {"date": "2026-03-03", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "The IPD facilitator, Carla, really blows me away. She keep a lot of brilliant minds focus in the big room. She\u2019s so structured and everyone is so engaged in the room. It\u2019s so impressive. Also when I asked Terry to go to the town hall because I wanted to sit with you guys. He said \u201cdon\u2019t worry Britt, we\u2019ll support you\u201d. \ud83d\udcaf type six picking up on my anxiety and taking care of me. I was really touched \ud83e\udd79"}, {"date": "2026-03-03", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Jonathan we are going through some line items and there is a confusion on some hoist ropes, I think we pre paid for one so hoping its less of a hit to my budget. I will let you know :)"}, {"date": "2026-03-02", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Carl from TKE as he consults for the university I rely on him for his expertise in anything elevators.. so chatting with him today around the hoist ropes and how impactful it could be not having them replaced, and pushing me to find some funding to get them sorted in this fisical"}, {"date": "2026-02-27", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Had a bunch of running around to do today and customer care escalated a bunch of calls and stuff to me so I had Rob take care of some stuff for me and he was super happy to do so. I shared some really nice reviews with Derek about his team.. and well you know soft old Derek he sure appreciated it and the care he has for his team is contagious. Now it is time to finish my book in front of fire with my animals and fixed furnace hahhaa have a great weekend Britt :)"}, {"date": "2026-02-27", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 2, "physical": 1, "praise": "Damian from customer care is always so positive. I\u2019m grateful for his consistent positive energy :) He\u2019s even coming tomorrow to the Pub night to support the women\u2019s field\nHockey team!"}, {"date": "2026-02-26", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "I'd like to thank Angela for reminding me everyday that I am a weak POS and need to crush more weights harder to be .5% of her physical, mental, emotional, intellectual perfection {insert screenshot of her bicep}. LOL \"I was trying to show you the stingray!\" -CC LOL"}, {"date": "2026-02-26", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "US!\nFace hurts from laughing, we did a ton of work but also managed to make it enjoyable, the way it should be.\n\nAlso my friend at the gym who irons shirts for me MVP.\n\n"}, {"date": "2026-02-25", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Natasha from projects is going above and beyond with all the issues we are throwing at her for Trad, and going back to contractor, its very nice to see as lots of PM's here would almost wash their hands of it."}, {"date": "2026-02-25", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Julia McDermott from the Women's Field Hockey Team. She's in charge of the community engagement committee and has set me up for success better than some FT employees at this U for helping her contribute to the fundraiser. :)"}, {"date": "2026-02-24", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 1, "praise": "We make a good inspection team, makes the mass amount of rooms go by fast! \ud83e\udd9b\ud83e\udd9b\ud83e\udd9b You give him all the easy ones!\n\nI was a bit drained today so was nice to get out of office to be fair."}, {"date": "2026-02-24", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 5, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Thanks for making me laugh today. Almost had a panic attack this morning. You have a grounding energy and I appreciate you for it my friend!"}, {"date": "2026-02-23", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Karl killed it. Terry and Karl came to my office this morning with a detailed diagram of the circuit in the YA gym. I LOVE YOUR GUYS!"}, {"date": "2026-02-20", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Albert Lamartino!!! He's the Director of Active Living and his heart is SO VERY MUCH for our students! This isn't solid yet, but I think Active Living is going to take over our gym in YA!!!!!!!!!!!!!!!!!!!!!!! This is a TOTAL GAMECHANGER!!! I took a walkthrough with Gordon Peavy - the coordinator of the fitness centre and he was like \"Yah Chris Gordon said we would take over the Residence Gym and vet med\". I was like \"Whoa! Albie and I talked about it a while ago, but it was my understanding that Active Living couldn't do the satellites because of costing. Gord said he's check back but we chatted at length about replacing the 'hotel lite' current equipment with the industrial DINO branded stuff in their machine cycling exercise they're doing in 2 weeks! Gord was saying we should have all the same equipment because his folks know how to maintain them and we could be on their monthly rotation! This would save us insane money and make the experience SO MUCH BETTER for the students! So I went to Terry and asked him to ask Karl to have a look at the outlets, circuit and breaker and to make recommendations on what we would need to be able to shoulder this equipment without flipping the breaker. Terry is like all \"nbd - give me a challenge Britt\"! LOL I'm like whoa Terry! Don't tempt me with a good time! Alex is going to meet with Gord again on Tuesday - let me know if you want to join in! Whoot! Best news of the day!"}, {"date": "2026-02-20", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "The damn \ud83c\udf1e needed it took a break at lunch and walked Guinness \ufffc\ud83d\udc36. Such a mood vibe changer :)"}, {"date": "2026-02-19", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Gurneet from Aloft. We have 10 vacant rooms right now and she is doing heavy lifting (and keeping discreet from her corporate influence) to convert our rooms to gift cards that we can give to the DINOS Women\u2019s Field Hockey Team for their silent auction. It\u2019s going to be huge for them. She\u2019s not obligated to do anything - she\u2019s doing it because of the relationship we have. I\u2019d hire her in a second if I could."}, {"date": "2026-02-19", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 3, "physical": 0, "praise": "Janice! she has sure been trying to bring some sort of life to this management team... but my god there are so sorry lazy pieces of **** I feel very bad for her at times... just to get people to do simple tasks.. it is like asking a child to clean their bedroom and they throw a tantrum... Anywhhooooo\n\nAlso you!! Case in point :\n\nDerek reached out again on help with organizing all his invoices and budget stuff ect.. and was curious how to get it into charts like power BI stuff which I helped him with for awhile today hes a fast learner and honestly has a bit of a passion for this stuff.\n\nSusan reached out to me and asked me to show her what kind of data and stuff I am doing in facilities...\n\nStacy , Shane, Shawn ... .There is a common theme here.\n\nThanks for being my champion Britt. Means a lot to me. You have clearly been chatting with these cats and offering ideas and solutions to complex problems using data and experiance based decisions what we have been working on! :) :)"}, {"date": "2026-02-19", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 5, "breaks": 0, "productivity": 5, "physical": 0, "praise": "You. Always talk about not just being a good leader, but being a good man in service to your community. I love your shoveling story. It may just be normal for you, but you\u2019d be surprised just how much the world (men and women) need healthy male role models who promote community support by their chosen behaviors. It makes me so proud to have you on our team."}, {"date": "2026-02-18", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Shoveled two neighbours cars out of the snow as activity this am.... back is SCREAMING haha.\n\nI will praise Terry and Natasha for pushing the project team to advocate to make things right. Longer talk is needed with me and you."}, {"date": "2026-02-17", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 4, "physical": 1, "praise": "People will never know how hard Taha has been working to get the back end working on StarRez for room inspections (along with so many of the other modules). Literally StarRez should be paying HIM for all the work he has been doing coding in the back end, submitting feedback, and ensuring every room is captured in detail on the various checklists. He works late nights and weekends to get things going and all the man asks for is to come in at 10am instead of 8:30am because he's a night owl. This is also why I get frustrated when folks don't show up. Taha grinds so the processes for everyone who complain and then don't show up can be smoother and easier to participate in. No one sees this or thanks him ever. And yet, exhausted with 10,000 things in his hands supporting everyone with everything, he arrives with a smile. Always positive. Never says a word or asks for anything."}, {"date": "2026-02-17", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "CJ and Baher were a pleasure to do room inspections with."}, {"date": "2026-02-13", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Mike Wilson - he's hilarious and he popped into my office to make me laugh. He's so fun and his stories about his kids are are so funny!"}, {"date": "2026-02-12", "name": "Cody Cyr", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "I typed this already yay!\n\nRob! got him to audit some AHU and MUA HVAC units. To gather data on what it would take to keep these going . Going to add to file. Good news nothing system critical :)"}, {"date": "2026-02-11", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Candice has been really doing some great budget support this fiscal. I don\u2019t know how we broke even this month. Lol She\u2019s magic. Finding little budgetary acorn piles of possibility when we start 80k in deficit. She\u2019s amazing. Thank god she loves it."}, {"date": "2026-02-11", "name": "Cody Cyr", "feeling": 2, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Jackie from EHS been a good supporter on having our back while providing her expertise in a few cases here now."}, {"date": "2026-02-10", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "You.\n\nThanks for advocating for me and all I do friend. Means a ton :)"}, {"date": "2026-02-09", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "YOU! I mentioned this in my comment to your last post, but THANK YOU so much for setting us up for success today!"}, {"date": "2026-02-09", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Had a issue with student and some mold, tasked Rob an Terry to investigate the exhaust system and why there is so much moisture in rooms after students shower and we are going to look at larger scale exhaust for building. Also appreciate you having everything organized in binders and laid out. I think its amazing to develop strong relationships with key folks in this proccess who seem like they are on our side and fighting for us :)"}, {"date": "2026-02-06", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Jesse (my trainer) for introducing me to the concept of 'intimacy interviews' from his marriage course. He made homemade cards in different categories with questions on them and made a night of it with his partner to reset his relationship and it worked! I was blown away! Manish (GM of the Hub) for taking me for lunch to an amazing Indian restaurant and reminding me that even when there are so many worst case scenarios to plan for, we should also still remember to ask ourselves: \"What could go right?\"; Gio - the GM at Aloft - I had to tell him we weren't going into a 3rd year with Aloft - I felt so bad and he ended up supporting ME which was insane. He was like: \"Don't worry at all Britt, I totally saw this coming with the empty beds and I planned for it with corporate. It's all good. The relationship with UCalgary and the students and parents comes first, numbers are afterwards\". And then obviously you the cherry on top of the sundae doing such an amazing job prepping for tax and the capital chat with Shane! I'm blown away! I'm surrounded by such amazing people, my heart explodes daily Cody. It's crazy. Have an incredible weekend!"}, {"date": "2026-02-06", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Got a ton of shit done today, I would not have usually on a Friday without Big T Obrien, however Rob just looks at queue without asking and when afternoon Lead hand Karl comes in he gets to work :) So I am able to keep hammering away."}, {"date": "2026-02-05", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "I went to the Women in Athletics scholarship breakfast this morning. I\u2019m grateful for all the Dino\u2019s athletics staff for putting it on. It was inspiring and I got weepy several times during the panel. It was a super special morning. We\u2019ll buy tables every year. \ud83e\udd70"}, {"date": "2026-02-05", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Met with Derek today, to help him with some LLM stuff. I was actually suprised how much he uses co-pilot and how much he has grasped of all these changes, good for him!! and he is def on the right track and using it in a right way."}, {"date": "2026-02-04", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Janice. That woman has an insane amount on her shoulders and hopefully her plans pan out!"}, {"date": "2026-02-04", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Well you for the book! Think I will tackle it tonight :) Appreciate you!\n\nAlso Claude AI today helped me really review and capture some cool shit that would of have took me hours line by line what a god damn time saver."}, {"date": "2026-02-03", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "So many people! Harriet is working really hard at promoting residence as the first choice for students under tremendous pressure! That team is killing it. I already talked to you about Emilie and Taha - friggn' dream team! So proud of them! Trevor Bridges - he is a super solid advocate for Residence. He prioritizes us and sells to other stakeholders why we should be prioritized for wifi upgrades first (Residence and Dining Centre!). Albie from Athletics - creating posters for us to get students who live in residence to work for the summer camps so they are more likely to stay living with us through the Spring-Summer. Melissa McKay giving us free money to buy b-day cake for our students for UCalgary60th, Candice turning over every single penny to make sure we come out in the black by end of fiscal and therefore keep out capital contribution on lock. Shawna from internal audit for messaging me that she has my vest because I obviously left it months ago in a meeting in McKimmie. We have so many folks across campus who are taking care of us and by extension, our students. We got a really good thing going here and it only gets better and better."}, {"date": "2026-02-02", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Natasha from PMO. Terry and our team has been finding a lot of deficiencies from the Trad project popping up recently.. after some real time testing from students. We have identified the issues and brought them to project team to hold the contractor to the flame on them. Natasha has been great with this and a good communicator."}, {"date": "2026-02-02", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Karl! He was talking about a hook up for a family member of his who does wall-sized murals collaboratively with students. So neat!"}, {"date": "2026-01-30", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Big T! He helped cover for me while I cleaned up my presentation to show Shawn and even cleaned our office a little \ud83d\ude02.\n\nAlso you, you 100 coulda went full fuck me breakdown mode, legit. You didn\u2019t Britt 2.0 is resilient and stands her ground. Please don\u2019t stress this weekend, specially when no one knows what future days hold. Have a good weekend friend"}, {"date": "2026-01-29", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Rob! He came to me today nervous as always haha but he wanted to ask to love his schedule around becuase he\u2019s often late after work with calls coming after 3 so he\u2019s now working until for and coming in a bit later lol"}, {"date": "2026-01-28", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Teo, I was in and out a few meetings today and forgot I had to meet custom electric to fix some stuff in trad .. he met them and opened electrical panels for them :)"}, {"date": "2026-01-27", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 4, "breaks": 1, "productivity": 4, "physical": 1, "praise": "*Sorry this rating isn't representative of the whole day. The 2pm Ancillary meeting was not fun times.\nGrateful for lunch. Thanks for listening and filling my cup."}, {"date": "2026-01-27", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Taha for putting together all the room inspection stuff and orchestrating it all! We have a good game plan going forward."}, {"date": "2026-01-26", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Everyone in my team! and yours. I honestly did not come back to a ton of \"lets wait for Cody\" which ended up with a ton of a follow up projects upon my return. Trusting in people to make decisions on my behalf and delegating extra tasks was something I stuggled with at times, but it now bears some fruit :):) \ud83c\udf4e\ud83c\udf4f\ud83c\udf50\ud83c\udf4a\ud83c\udf4c"}, {"date": "2026-01-26", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Shane - he has been such a key support to me personally and professionally since I started. All the formal and informal announcements about his retirement have been tough emotionally. It's good though. When I retire, I hope folks feel this way about me. It's a big testament to how good of a leader he is. I feel really fortunate."}, {"date": "2026-01-07", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Everyone who went to the training today. It\u2019s so courageous to learn and unlearn about tough subject matter. I\u2019m so proud of our humans who aspire to create safe and supportive communities for our staff and students in the myriad of ways UCalgary has to offer. It\u2019s so inspiring. We\u2019re all building \u2018safe home\u2019 together as a team. It\u2019s beautiful."}, {"date": "2026-01-07", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Jeff from risk he always make sure he notifies me when he claims come my way and keeps me updated and is always willing to assist in helping in any way he can and he\u2019s a funny guy likes a good meme"}, {"date": "2026-01-06", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "YOU! Because I can send you a sigil as a response to an email and you don't call HR or Wellness on me! LOL"}, {"date": "2026-01-06", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Janice, got some exercise walked over to Physical plant for our one on one but I guess she working at home sick today. So got to stretch the legs out ! \ud83d\udcaa"}, {"date": "2026-01-05", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Teo! I got bombarded with calls and stuff late Friday, then some lockouts on weekend. I brought Teo in to help with the calls and insure we were responding to any emergency ones."}, {"date": "2026-01-02", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Everyone who is here today! It's pretty quiet on campus, but most of us here are from Residence. Super appreciated as some students are moving in and a few things are popping up today."}, {"date": "2026-01-02", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Paul, Rob, Marcel - The select few who made it in to help with requests today..... Rob was also such a huge help on call over the break made my on call easier !"}, {"date": "2025-12-24", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 0, "productivity": 2, "physical": 0, "praise": "Hmmm\u2026. Last one of 2025. I should make this one good. When I was in Ottawa Jari talked about his new gf\u2019s ex. I guess a not very nice guy and she was in a relationship for 17 years with him. Her parents love Jari (my mom hates Jari) and hated her ex. It made me think: \u201coh wow, Jari is this girl\u2019s dream guy. But it seems to be that way because the bar is so low for male partners for her\u201d. And so, my last gratitude entry for 2025 will be to all the incredible men in my life who keep the bar high. Remember how I said: \u201cIf you think all men are trash, get out of the dumpster\u201d? I have a part 2: \u201cIf you think all men are trash, first get out of the dumpster and then surround yourself with amazing men so you are never compelled to jump back in. You can see and feel the signs and flags because you are so used to being treated so profoundly well. So to men like you, Terry, Shane, Taha, Rick, MJ, Damian, Jesse, Carl, Scott, Greg, Brandon, Dillon, Josh, Andrew, TJ, Uday, Mathew, Derek and all our Zone 3 \u2018Dads\u2019, I tip my new cowgirl hat with profound gratitude. Only \u2018better days\u2019 are coming. \ud83d\udcaa\ud83c\udffc"}, {"date": "2025-12-23", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 3, "breaks": 1, "productivity": 2, "physical": 1, "praise": "Thank you for my first tool box :) I will use it to rebuild my sanctuary here in Alberta where I can be wild and free. <3"}, {"date": "2025-12-23", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Callie for removing all the COVID stickers from residence at no cost to us! I am kind of on the fence sometimes regarding folks hiring their kids but she worked hard, and is an awesome young gal.\n\nAlso cleaaarly my crib board and comfy ass blanket :):)"}, {"date": "2025-12-22", "name": "Brittanie Walker-Reid", "feeling": 1, "stress": 4, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Leigh-Anne for showing me where the Aramark freezers are and loaning me her gloves so I can give the lucky winners their meat from the loading dock this afternoon."}, {"date": "2025-12-22", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Bunch of people messaged me thanking me for taking manager on call \ud83d\udcde if anything happy they at least acknowledge it hehe \ud83d\ude09 ."}, {"date": "2025-12-19", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Honestly just my whole team and group they are in such a good place and Karl was so estatic about Zee getting on as full time I overheard it all from my office everyone is just in a great mood and it\u2019s super contagious!"}, {"date": "2025-12-19", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 4, "breaks": 0, "productivity": 1, "physical": 0, "praise": "Shane. I laugh with Angelica about this, but Shane is basically becoming my dad more and more everyday. Yesterday morning I ran into him in the hallway and he asked me if I was excited for this weekend. I told him it will be nice to see my friends, but it\u2019s not fun times seeing my ex and I\u2019ll be bringing the ring back because Jari wants to propose to his new girlfriend with it. We mutually agreed that this behaviour was fucked up and Shane said in a very protective tone: \u201cI hope you realize that isn\u2019t a reflection of you!\u201d I said, don\u2019t worry Shane - I get to wear a cow suit to work for Gods sakes, I\u2019m happier than I\u2019ve been in a decade :)"}, {"date": "2025-12-19", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "You are collecting these praises like god damn infinity rings.. I need to tone it back before you become too powerful!\n\nInfusing spirit and life into the trades and facilities world is often a tough and daunting task. You managed to bring the spirts and energy high yesterday and you killed it friend.\n\nEnjoy some much deserved time off !"}, {"date": "2025-12-18", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 3, "physical": 1, "praise": "It was super nice to see all the FM folks in the Town Hall today. We have a HUGE network of folks who support our students behind the scenes. It\u2019s amazing."}, {"date": "2025-12-17", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Derek took Terry and I for lunch at the DC. That man seems to be a celebrity up there, was shaking hands kissing babies, signing ucid cards and stuff was cool to see! Oh and Teo commented on our beautiful board and loved it! Thanks for infusing some spirit and pride into FM and for having lunch with some of us!"}, {"date": "2025-12-16", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Derek for escorting me to the ICT building staying indoors yesterday to do a Fill Yer Freezer Announcement while dressed in the cow costume! lol Going on 3 years and I still need help navigating campus - especially trying to stay inside in the cold! :)"}, {"date": "2025-12-16", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Plamen helped with a few urgent request right away today so that was great and made my life a ton easier dealing with follow ups :) \"Anything for you Big Boss\""}, {"date": "2025-12-15", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 0, "productivity": 3, "physical": 1, "praise": "^I'm counting physical activity as Christmas zoomies in your office! Thank YOU for the cow costume! It's an absolute hit! :) I'm having so much fun with it!"}, {"date": "2025-12-15", "name": "Cody Cyr", "feeling": 3, "stress": 3, "breaks": 0, "productivity": 4, "physical": 0, "praise": "........ YOU again.......\n\nYou have a massive heart, and to extend that to my team is amazing Britt, it is something that gets missed inside of trades and facilities and you are changing that culture for the good. Keep that fucken dinosaur motoring !! :):)"}, {"date": "2025-12-12", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 0, "productivity": 3, "physical": 1, "praise": "Everyone working on the case with the student in VC/emerg room. Lotta work!!! Everyone's coming together awesomely!"}, {"date": "2025-12-11", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Rich. Picked my ass up in this freezing cold so we could go to our team lunch! :) :)"}, {"date": "2025-12-10", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "My lovely housekeeping friends, they always welcome me with open arms and seem to know lots about me which I do not need to ponder how hahaha they even fixed my collar on my shirt and made me feel loved. Also you.. you were not there for the start and it was noticed, your vibe is always super infections as FUCK. Thanks for the wikid card friend and dog bone mints!! fucken love it."}, {"date": "2025-12-10", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Everyone at the holiday town hall who made me laugh :)"}, {"date": "2025-12-09", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Paul! Had a busy day today hence the late report here. Drove with him for a bit and went to some calls. Had to call in drain doctor for a bad one \u261d\ufe0f always fun! \ud83e\udd29"}, {"date": "2025-12-09", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Stephanie Day and her new Sr. Manager Richard Stewart. We had a really nice breakfast in the Landing and got to know each other. Discussed some ideas for creating an in house insurance program for tenant insurance so save us and students money. Both were receptive which was great!"}, {"date": "2025-12-08", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 5, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Blake and Karl came by my office and brought me coconut water from the coconut! LOL It was AWESOME! We have the best team Cody. Wow. Just amazing. So happy."}, {"date": "2025-12-08", "name": "Cody Cyr", "feeling": 4, "stress": 1, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Wayne from life safety, I feel for that team a bit and he works so damn hard everyday, he does not need to be managing the logistics and scheduling but he tries very hard.. they had a mean inspector and some unfortunate news that we will have to re do some inspections... totlly not their fault. He just has a lot of passion for what he does, and I hope it does not get sucked from him."}, {"date": "2025-12-05", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 4, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Thank you for taking 7 \u2018in between\u2019 minutes to stabilize my nervous system! And thank you for leadership of a team that is going to culture shift the entire campus through our project with Stacey. Thank you for the dashboard! It\u2019s going to be instrumental! Look at what we have built in just a year and how it will influence the next 75 years of student homes on campus. Our standards and process and data driven decision-making and student and staff first vibe will be the next generation of how work is done on campus. If that\u2019s not a fucken fire horse \ud83d\udd25 \ud83d\udc34 I don\u2019t know what is! lol"}, {"date": "2025-12-05", "name": "Cody Cyr", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Did you get a a fucken chance to try Karl\u2019s baking?? Shits next level his Grandmas recipe ! Straight fire? \ud83d\udd25"}, {"date": "2025-12-03", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "The folks at the pho place for being so chill LOL"}, {"date": "2025-12-03", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "You! And our chats. Grateful for them :)"}, {"date": "2025-12-02", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "You - thank you for your referral. Really means a lot :)"}, {"date": "2025-12-02", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Not sure why, but this is hard for me today, I have kind of been just hammering out work in my office. Maybe Kristin! she finally went with me to look at MT carpet tiles and she really likes them, so we are going to send the quote over to project team. Also maybe chatGPT for helping with my broken building code even tho it is not fixed it's trying its best lol"}, {"date": "2025-12-01", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Emilie - she invited me to Starbucks to let me down easy for not choosing my 1st choice candidate for the RLC role. She had a very good strategic thought process behind her decision and I agreed with her in the end. I applaud her bravery. It's not easy to say 'no' to me. I know that lol"}, {"date": "2025-12-01", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Blake was super green when we hired him which is always an investment, however he portrayed some really great character traits and such a great attitude. Now his skills are starting to increase and turning into such a great piece to the dream team!"}, {"date": "2025-11-28", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Stephanie Day - she has such positive vibes. I like her so much. I\u2019m going to take her and her new Sr Manager to breakfast in Dec and we\u2019re going to talk about in house insurance! Whoot! I hope you got that whitetail and didn\u2019t freeze to health in the snow my friend!"}, {"date": "2025-11-27", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 1, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Yesterday was one of the BEST days I've ever had here at UCalgary. We had a 'Battle of the Chefs' competition between U of A and UCalgary in the Landing and I got to be a panel judge. The food was exquisite! I'm so grateful to Magda for asking me to be a panelist. I had so much fun! I'm still smiling even now! lol"}, {"date": "2025-11-25", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 1, "praise": "Shane is a really awesome boss. We had a group meeting yesterday that didn't go so well. In our one on one we strategized on how to make it better for next time. We are opposites, but we have this really high level of respect for each others perspective. We ask each other in our unique ways \"What are you seeing that I'm not seeing?\" Together our balance of perspectives and mutual learning is phenomenal. So grateful."}, {"date": "2025-11-25", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Everyone who has filled in or covered for me during November I appreciate it so damn much! and it is pretty special to see how much people care and want to make my life easier! feeling the love."}, {"date": "2025-11-24", "name": "Cody Cyr", "feeling": 4, "stress": 1, "breaks": 1, "productivity": 4, "physical": 1, "praise": "- Shoveled snow in the damn morning! wow we got a ton.\n\nThanks to Juan from Rocky Cross DKII our new first response contractor. He has been worlds better with communicating to housing and teams on everything that happens. Let hope this builds and continues :)"}, {"date": "2025-11-24", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Deidra - this morning she asked to meet with me and she surprised me with a really cool bracelet that had super meaningful spiritual symbolism on it. We had a nice chat about walking a bit of a different path lol and how 'giving it to God' brings peace. Deidre and I have different 'Gods' we're referring to in this kind of conversation (she is a practicing Christian), but it was special and I felt honoured she felt safe sharing that part of her identity that means so much with me."}, {"date": "2025-11-21", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "So it's 3pm and I'm so tired. I'm dying in my office staring at my screen wondering how I'm going to make it to EOD. You know what comes to mind? KARL. I'm like: Man, I bet Karl is in office right now and he'll give me vibes to get me to the end of my day! Sure enough, Karl delivered and he not only gave me energy, he gave me heartwarmth talking about his son and the grad ring he's making for him and how he gets up in the morning and cooks him breakfast and makes his lunch and drives him to school just to spend time with him because in the evening his son wants to play video games with his friends. Blake and Terry joined in and we all celebrated how Karl is such a good dad and he's a dad of the team. Apparently Ze was pretty sad about not getting the grounds job and he took him out for ice cream. So in summary, I don't care what you think I'm getting all the maintenance guys \"UCalgary Dad\" shirts for Christmas and it's not up for further discussion. LOL :P"}, {"date": "2025-11-20", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Debbie is works in conference and events. We became instant friends upon meeting because she is also a tall lady. She is maybe the funniest woman I have ever met. She randomly comes into my office and makes me laugh like crazy! Love her!"}, {"date": "2025-11-20", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Terry!! - Cares about his guys so much got them some coffee, we took some of your suggestions and got some new rags and stuff for the kitchen and dish soap hahaha and de cluttering the space is on the to do list!"}, {"date": "2025-11-19", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 4, "breaks": 0, "productivity": 5, "physical": 0, "praise": "The Housekeeping Leads and Uday - Every month we get together for an hour and chat about various themes. For the past 2 months, we have done the '5 Cs of Workplace Respect' and we have had the most profound and moving conversations on everything related to basically being a self-aware manager. There have been so many laughs and so many moments of awe. We are so fortunate we have such a phenomenal team who cares so deeply for the students and for our big team. Blows me away every single time."}, {"date": "2025-11-19", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Mark from Archibus he did a big presentation today with other directors showcasing the new platform and gave shoutouts to your crew"}, {"date": "2025-11-18", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Spruce because he's perfect and completely age appropriate. LOL"}, {"date": "2025-11-18", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Stephanie and Jeff from risk, had a good long meeting with them about some claims in residence. We looked at a lot of the claims to see if there was any trends or solutions. That time that we all keep a look out for open windows and doors around the residence next weekkk... WINTER is coming. .\n"}, {"date": "2025-11-17", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 3, "physical": 0, "praise": "CJ (Chisinga Chisinga) for his leadership of the Rundle team and the Rundle CAs for being so bought into the process of the rebrand - they took 40 min our of their team meeting to give brand feedback and they did a great job!"}, {"date": "2025-11-17", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 0, "productivity": 4, "physical": 0, "praise": "FM Admin team- I delegated a decent amount of admin related stuff to them while I was catching up. It was handled nicely and helped me focus on other tasks."}, {"date": "2025-11-13", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Being with so many senior housing officers and hearing their struggles makes me so grateful for our team. There are so many issues that are hugely expensive to handle that we just handle because we communication and act as a team. I can\u2019t even describe all the examples, but I will when I get home. For now, know that the relationship of Residence Services and Zone 3 Residence Facilities is extremely special and extremely rare across Canada. In the vast majority of cases, the senior housing officer is complaining that Facilities doesn\u2019t \u2018get it\u2019 and serious issues are falling through the cracks with super expensive consequences! Super grateful to you and Terry and our Zone 3 team for being the effing BEST and grateful to all Residence Services Leaders for not falling into the \u2018common enemy intimacy\u2019 trap and choosing communification and student focus over B.S. \ud83d\udcaa\ud83c\udffc\ud83c\udf3b"}, {"date": "2025-11-12", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Leigh-Anne (Shane\u2019s exec assistant who climbs mountains and rides motorcycles in her spare time) has been a super helpful support with United Way! Town Hall should be good with a UW guest speaker."}, {"date": "2025-11-10", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 1, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Mike Wilson from parking. I'm super grateful for his diligence with Hello Lamppost setup and his work with the consultants to assess bike and overall accessibility when it comes to transportation on campus. When we do our new build, having these studies done will impact our decisions not just inside the building, but outside as well. Great stuff!"}, {"date": "2025-11-10", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Housing ! SELA! She has been great working with me and the team and organizing maintenance in the rooms , keys ect.. :) makes our jobs easier and allows us to just focus on the work and not the tape that follows."}, {"date": "2025-11-07", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Tamia Ekstedt - the production designer from UCalgary Brand. You can tell she really cares and she's giving her all to make the branding pilot with Rundle look the best it can be. She came in at 7:30pm to attend the Rundle CA meeting to get student feedback. That's super rare and over and above."}, {"date": "2025-11-07", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 5, "physical": 1, "praise": "Obvs Angelica is the effing BEST. LOVE HER and miss her so much!"}, {"date": "2025-11-06", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "I would like to say Zee. Contractors left a ton of material for us (which is great) leftover from project in trad. However we did not have room to store it so it got put into some mech rooms and spaces... causing a bit of a hazard. Fire dept got called out last night and could not access the valves (they said) it was not that bad. However we got out of a fee. Now Zee is tiding up those rooms today."}, {"date": "2025-11-05", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Janice was very good at our one on one this morning. She's really trying with Ken. We had a very interesting conversation and it felt very 'united front' in supporting you and our students. We'll chat more for sure when you're back. I hope your headache and ear ringing is subsiding! Good luck getting an even bigger moose!"}, {"date": "2025-11-04", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Taha - for doing a bunch of United Way legwork\nCandice - for supporting me in making sure I have 'buffers' in the budget in several spaces that will give me breathing room next fiscal while at the same time finding 200K more to give to Capital to make Shane happy\nDerek - for putting so much work into pest control. It's a lot. Gotta give it to him.\nShane - for offering so much support on the finance side of the new build. We're looking at grants, CMHC funding, donors, and partnerships with Government Relations for property tax exceptions. He makes me hopeful that we can have nicer interior spaces for students than simply a bunch of basic rooms that we can afford for the new builds. Fingers crossed!\nYou - for being so speedy with data I need for Shane. It's a really big deal! And for even pretending getting as excited as I am at 7:30am about exploding rainbow birds lol"}, {"date": "2025-11-04", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Going with you again friend, you truly advocate for facilities and understand our struggles with old buildings and defered maintenance issues."}, {"date": "2025-11-03", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 5, "physical": 0, "praise": "TJ. I'm super proud of him. He has a very specific trigger point in his personality. He's an enneagram type 6 with a lot of 9 energy in him. This means that if he is stressed and feels like his people are being unsupported by those in leadership, he can show up with challenger traits (enneagram type 8). Challenger traits aren't necessarily bad, but they can be tricky when pointed in my direction when he doesn't have the full picture. This morning he really pivoted from his default reactionary behaviour and invited me into the conversation with his team. It was an 'us' conversation, not a housing vs Britt not doing her job to protect housing. It was a good vibe. This is HUGE for him and I'm really proud of him. Trust is everything and we've been working for a long time to develop an environment where I can be accorded generous assumptions while still being an imperfect leader. I get so emotionally and purposefully moved when I make inroads with him because I know that the conflict is a mountain of history that's not all about me. :) Yaay TJ :)"}, {"date": "2025-10-30", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Thank you so much for the heater. You are so thoughtful and kind."}, {"date": "2025-10-30", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "MR Teo! for explaining to our staff and telling them that Derek's team is here to help and to try and squash any thoughts about them taking work or using our parts type of chatter! ugh. I will help champion this as well :)"}, {"date": "2025-10-29", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 3, "physical": 0, "praise": "When we were having lunch and you were encouraging me to go for the job despite my insecurities regarding my knowledge gaps, you reminded me of one of my fav aspects of the type 3. Healthy Type 3 Achievers have this uncanny ability to see light, potential, and value in others that people don't necessarily see in themselves. Between you, Scott, and Greg, I'm surrounded by nothing but healthy male coaches and cheerleaders that lift me up daily. Not sure how I got this fortunate, but man I appreciate it. I wouldn't be me without the 3s in my life keeping me accountable to the excellence within myself even when I can't see it myself. Thank you!\n\n\"How an Evolved Type 3 Helps Others Shine\"\nAt their best, Achievers don't just focus on their own success; they use their skills to act as inspiring and perceptive mentors for others.\nSpotting potential: Type 3s have a knack for seeing possibilities and opportunities that others might miss. They can quickly identify the \"untapped potential\" in others and create a path for them to succeed.\nMotivating and encouraging: Threes are natural cheerleaders and motivators who can inspire others with their enthusiastic, can-do energy. They are excellent at rallying a team around a common goal and pushing for excellence.\nCelebrating wins: Healthy Achievers take pride in boosting the confidence of those they care about and celebrating their successes. This support is often expressed through encouragement and \"helping others shine\".\nFocusing on a shared vision: Instead of viewing others as competition, a healthy Type 3 with a strong sense of purpose can help create something meaningful that benefits the whole group. This shift moves their focus from a successful image to a real, positive impact.\""}, {"date": "2025-10-29", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Well, while we\u2019re on the subject, I have to say Derek he\u2019s coming a couple times offering ideas and money on what he could help us out with. He comes in such a good place."}, {"date": "2025-10-28", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Janice - my brother applied for the Health and Safety role under Trent and she was kind enough to put in a good word and even ask for him to give him a shot at an interview due to being a good fit for the organization despite the super high competition. There were 90 applicants - some with 20 years of experience, so Greg didn't make the cut, but it was very kind of her to put in a good word for me."}, {"date": "2025-10-28", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Coffee, god damn I hope the Jays finish on time today. Also I want to thank Terry, I gave him a few extra delgations while I was away as I will need some help when our project meetings start and he did great :)"}, {"date": "2025-10-20", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 5, "physical": 1, "praise": "Terry - he came to the Big Team Meeting and gave good feedback on how to help ARCHIBUS with better descriptions. I also gave him a call and he met me right away to provide support for doing some patching and painting for the Rundle Show Room ahead of Open House this Saturday. He called our man Zolton and they're going to do a walkthrough tomorrow morning to do all we can. Super appreciated. :) Love to see Terry smiling and helpful :)"}, {"date": "2025-10-17", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 5, "physical": 1, "praise": "We had a citizenship celebration in AUMPR for our housekeeping lead Rigden. She took a moment to describe her journey as a Tibetan refugee in India. She shared that after years waiting for citizenship she was told she got it and applied for a passport for the first time. This is her first passport - as a refugee she was only able to obtain an ID from India that could put her at risk of deportation wherever she went. She shared how honoured she was to be able to become a Canadian citizen and to celebrate with the housekeeping team. Jianyang then gave me a lesson in Tibetan history and recommended books by the Dalai Lama to learn more. Many of our housekeepers are Tibetan refugees. Definitely got tearey eyed and heart squishy. How blessed are we to be a part of these incredible human's journeys! Feeling so fortunate on so many levels right now."}, {"date": "2025-10-16", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "You friend , your racking up points! Thanks for some\nMuch needed time back in my schedule to help myself catchup and for always supporting me , I talked to Stacy at PP and she was super excited I was on the team ! :)"}, {"date": "2025-10-16", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 4, "physical": 1, "praise": "RLM Emilie - Emilie used to work for Deloitte after she finished her MBA and it's super cool to listen to her lens on the work. For example, she talked to me about the meeting on Tuesday where we went through the move in survey. She asked: \"Based on how many people are in this room at their hourly rate, how expensive is this meeting to run? Are we generating enough value in this meeting to the degree that we can justify this expense?\" Fucking LOVE that! Badass!"}, {"date": "2025-10-15", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Life safety team- they are very overworked and under staffed.. and a lot of admin type work has fallen on them as I have been pushing Ken who seems to delegate. We now have a better gameplan for expenses going forward and I am able to input this into our forecast PM's, lots of life safety stuff coming into my appovals as forcasted."}, {"date": "2025-10-15", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Derek - we had a very inspiring one on one this morning :)\n\nAthletics came in clutch today! Coach Tim Zarski calling a students dad to pay the students residence fees. Mike Boyles who I'm pretty sure was on his way to a meeting and immediately turned right around back to his office to verify in his system that none of my kids on the evictions list were athletes. Asst Coach Nathan Mollard for literally walking one of his scrub football players who refuses to answer emails to the CSC to make payment. LOL #grateful"}, {"date": "2025-10-14", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Glad to have Terry back~ I have not had much time anything but my calender agenda items today."}, {"date": "2025-10-14", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 1, "breaks": 0, "productivity": 4, "physical": 1, "praise": "Paul is such a solid guy and hard worker! He is clearly a team member who cares deeply about getting work done for our students. So huge! LOVE IT! (ps thank you for flagging him to me. When I saw him in Mac Hall I was sure to stop and check in on him)\nTaha - Setting up the room inspection module in StarRez was no small task, and look at the impact! Easier and faster to get them done! LOVE IT!\nKianna - the presentation this morning was long, but it was thorough and addressed all naysayer feedback of the past. Building that presentation must have taken forever. Super well done. I will be leveraging all that data to give shout outs to people who will hopefully be more excited about investing their time and setting Residence as their priority because they are getting solid evidence of their impacts for their reports to 'higher ups'.\n"}, {"date": "2025-10-10", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Anjola and I had a nerd session this morning about LEAN management. It was super fun to chat with her. She's so smart!"}, {"date": "2025-10-09", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 3, "physical": 0, "praise": "You! Thank you for your awesome SWOT, Action Plan and Budget recommendations! When you structured your own accountability using the action planning and year over year tracking within PowerBI I was super impressed. You were structuring your own accountability (and mine as well by extension) using the system you created. I'm excited to not only meet the action plan goals, but use the tool to ensure we stay accountable and on track. Very Cool Cody! Always addressing not only the what and why, but the how in the very same process."}, {"date": "2025-10-09", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Paul got a bit overwelmed with requests but we had a good chat , he just want to try and get everything done in his queue at once but it is impossible! He is working hard everyday and it def shows :)"}, {"date": "2025-10-08", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "You! : I was about to go scorched earth... AKA Ritchie MODE\n\nBut you saved me, so I am thankful for that!"}, {"date": "2025-10-08", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 1, "breaks": 0, "productivity": 3, "physical": 0, "praise": "Genuinely same as I mentioned in the meeting this morning: A year ago I wouldn't have been able to go home, have the necessary 'micro menty b's, emotionally process, spend time with loved ones and therefore come back high vibes. A year ago, I would have been at my laptop and over teams and fielding emergency calls multiple times a day while off. The speed of growth of leadership and ability on our team is absolutely incredible and I am so grateful. Sometimes the biggest gift we can give each other is the ability to provide space for our colleagues to focus on one important thing at a time with as much limited interruption as possible. That time is when the 'root problems' and the healing can truly be addressed and integration (social work word) can take place. I can't express enough gratitude to each and every person on our team being excellent at their jobs so I could have the space to do hard things for real. I'm feeling so anchored, peaceful, warm, nourished and joyful right now. It's amazing."}, {"date": "2025-10-07", "name": "Cody Cyr", "feeling": 2, "stress": 4, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Jonathan, we went through some finance stuff today and its a mess as he has been gone and no one sent out budget templates so were sorting it all out and hopfefully I can find some time to have something Thursday"}, {"date": "2025-10-07", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 3, "physical": 1, "praise": "All finance and business ops folks who were waiting for me to get back from vaca to receive approvals. They gave me kind nudges today. We got everything done despite the trip to U of A :)"}, {"date": "2025-10-06", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "I should probably find someone to praise here haha however today has been a bit of a frustrating day dealing with people..\n\nRob has been saving my ass with the queue a bit when I do not have time so lets pick him! Paul and Blake have been super busy draining coils and getting ready for winter prep, as well as managing plumbing calls."}, {"date": "2025-10-03", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Our extended facilities FAM Leo Jam and Rom - They been absolute killing it and I know for certian its been helping with our turnaround time and satisfaction scores. We have been doing a bunch of larger scale maintenance work that takes all day so having them pick up the pieces is key.\n\nAlso Darcy for coming in and helping residence again install our new heat exchangers! :P"}, {"date": "2025-10-02", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Ellie! she has been a absolute beeeaaaassst , helping with PowerBi and the Archibus queue.. putting in long hours, no complaints."}, {"date": "2025-09-29", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Everyone who came in today!! super short staffed campus wide and lots of issues from weekend."}, {"date": "2025-09-25", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Myself and Terry: Between us we uncrated some large heat exchangers, we then hooked up a chainfall and some straps and we lowered them down into the DC for the guys, they are super busy so this was a really hard step, now they are ready to be installed soon! ( ps do not tell the union of this) :):):)"}, {"date": "2025-09-24", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Ben Matchett and Rob Ellis from Athletics helpful with some branding, marketing and sponsorship deals. Hopefully we can get something interesting going for the students. :)"}, {"date": "2025-09-24", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Daryl from Core Mechanical - We had some seriously bad leaks in GL in the basement on 6\" pipe it go really bad, we had to drain the entire heating system on Monday so he could get in there and fix a bunch of problem fittings for us. This mech room is so hot and gross and I checked on him and his son a few times they were covered in sweat and hammering away! they got finished today and we are filling the system back up , no leaks so far."}, {"date": "2025-09-23", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Shane for making homemade burgers! I look forward to them every year! :)"}, {"date": "2025-09-23", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Shane, Johnny and the whole gang for having us out there today for the BBQ :)\n\nWish I could have stayed and worked with Johnny for the day!"}, {"date": "2025-09-22", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Taha for re-doing room inspections training with the new StarRez module. So huge. I'm so excited.\n\nEmilie for stick-handling a big conduct plate this morning from the weekend including one pretty severe mental health incident with a lot of moving parts.\n\nShane for correcting my rates spreadsheet and not indicating that he is that super frustrated with me for not having it perfect for his meeting. And, for having good chats about how to navigate rate increases - lots to hold in consideration and I feel supported (I'm super lucky)\n"}, {"date": "2025-09-22", "name": "Cody Cyr", "feeling": 2, "stress": 5, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Apologies Britt! just a bit off today myself, I stressed on the weekend a bit about some work items and my stupid brain really needs to work them out and plan my time to insure I meet goals for myself! So I praise you for allowing me the time and supporting me."}, {"date": "2025-09-19", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Derek and Uday - for being so great to their people for housekeeping appreciation week. There were lots of treats and lanyards and a lovely lunch in the Landing. It was wonderful to connect with our incredible, hardworking, team. Also - thanks to you because we drew prizes for gift certificates for massages that were funded through your savvy recycling efforts ;) ) Have an awesome weekend!"}, {"date": "2025-09-18", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Kianna and Vanessa made my dreams come true today. They held a thank you lunch for stakeholders across campus who supported CA Training and Welcome Week programming. It\u2019s fantastic to have all the expertise in countless forms of student support engaged in training of our front line staff. The ripple effects are endless and it was living and breathing best practice in that lounge. We\u2019re starting to get the reputation across campus that partnering with residence means you will be resourced in supporting students, you will be provided with support so your job is easy and you will get data on student impact that you can use to report to your boss that you are making impacts on students. AND you will be treated well with gratitude and kindness and openness to new ideas. This has been the long game dream forever. Kianna and Vanessa are bringing the work and the culture to life. I\u2019m so proud of them."}, {"date": "2025-09-18", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "You! started my day off in a very nice way friend, I appreciate you a lot.\n\nEven thought I am a bit overwelmed its exciting I like work and there is not a shortage of it, and I know it will be really good to complete, so it does not seem like a chore! just need to dedicate some time :) Your support makes it even more worth it. Also this sun man! it can stay as long as it wants!"}, {"date": "2025-09-18", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Taha and Emilie! they came and brought me some things after our walkthrough, I can tell how much they appreciate the involvement of FM- and it goes both ways :) :) :)"}, {"date": "2025-09-17", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 1, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Today was MAGIC! Naomi secured $75,000 in Student Union 'Quality Money' funding for the Narcan Stations to be placed in Residence. The harm reduction education that will accompany this initiative will undoubtedly save lives. Equally as powerful, impacts on families forced to go through accidental death or intentional death by suicide of their family member or friend through overdose will be prevented. The ripple effects are limitless and generational. It's personal and academic and professional for me. I could nerd about it forever (and have at my last job when we created a National Best Practice in Harm Reduction on Post Secondary Campuses). Post Secondary Campuses should be beacons of hope constantly demonstrating what can be good and possible in the world. It's why I will do this forever. Yaay! Pure Joy. Thank you for taking part Coach :) I know it was a lot of time when you have gators ready to feed. Today was a reminder of the Simon Sinek 'why'. :)"}, {"date": "2025-09-16", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Mr Zoltan! Que Zoltan symbol.\n\nHe was outside in the sun grinding down the tables outside DC and staining them they look super nice! \ud83d\ude0a"}, {"date": "2025-09-16", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Derek for being hilarious and responding supportively to my ridiculousness lol."}, {"date": "2025-09-15", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "I've been spending double the time with TJ than I typically do because we are strategizing on rates for next fiscal and there are so many factors to hold in consideration. We take full 90min each week just going over scenarios and potential consequences. He has 18 years of experience so he knows every one of our rooms inside and out and is so tapped into the psychology of our students when they are weighing prices of our various room types and buildings versus off campus possibilities. We're so fortunate to have his wisdom on our team. He thinks of things I would never think of. Our budget based on occupancy is safer and more stable inside the storm the market and the PSI realities with reductions in international students thanks to the way he looks at the spreadsheet. And each and every 0.5 percentage translates into our operating budgets, our capital possibilities, hiring, your transfer...everything. And if the price is too high and he can't fill the beds, we're screwed. It's a high pressure decision-making window this time of year. I'm grateful he's literally by my side in my office looking at 2 screens, line by line on the budget template until we think we're going to go blind lol"}, {"date": "2025-09-15", "name": "Cody Cyr", "feeling": 4, "stress": 1, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Security... Lol as you are well aware we have been slammed with requests and lots of priority ones. Security called me twice to let me know, in their camera's they found a woodpecker nest and we should take care of it. :)"}, {"date": "2025-09-12", "name": "Cody Cyr", "feeling": 2, "stress": 5, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Paul- We are getting slammed.. and I do not want Blake to become overwelmed so I contacted Paul on his day off to come in tomorrow to help out and support Blake. Today has been nuts so having them both tackle priority calls will make me feel better. I have had to push back with a few students on excpectations a bit, as we cannot finish every request same or next day.\n"}, {"date": "2025-09-12", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 4, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Shane and Mike for doing a video on instagram for the Bookstore that really went outside their comfort zones. I am SO PROUD of Shane!"}, {"date": "2025-09-11", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Mike - Director of Parking - we're trying to find office space for his team to avoid paying silly occupancy fees 42K. We had a great discussion and I'm grateful we're a team."}, {"date": "2025-09-11", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "I will have to go with Rob. He helped me physically and watch the queue for me while I took care of a few other things. He really does care about the university and the kids so much. It\u2019s nice to see."}, {"date": "2025-09-10", "name": "Brittanie Walker-Reid", "feeling": 1, "stress": 5, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Taha for his kindness. And for his receptivity to discussions on enneagram growth themes and abundance vs scarcity mindset."}, {"date": "2025-09-10", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Keith! our lock guru, he came over for the lockshop RFP site visit and laid down the law / his knowledge and what he would like to see, he has been a huge help in this process."}, {"date": "2025-09-09", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Paul and Rob for helping me most of the morning sort out some more issues with RU and track down some remedies until contractor can take a look."}, {"date": "2025-09-09", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 4, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Today I said \"Today is an important day!\" and my trainer said \"Is today the day the teddy bears have their picnic?\" And that song is in my head all day. Mini joys matter.\nJohn Campbell - the Director of the Bookstore - he donated some really nice items to the writing symbols lodge new and returning student open house which enabled me to make a pretty gift basket which gave me joy. Lindsay Tucker from our tax consulting firm. She is an admin that is incredibly kind and helpful. Taha for making sure the content for the StarRez Success and Value Review was ready. We had good feedback for StarRez corporate which will lead to the platform working harder for us and making our work lives easier."}, {"date": "2025-09-08", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Naomi Den Haan - She's a student support advisor specializing in Harm Reduction. She's the lead on getting naloxone kits on all the floors in each of our residences. She got the funding and is doing all the logistics from marketing to supply chain to education of students and staff. This is a huge deal. I don't think any other U has these and they send a really big message to our community on where we stand with substance misuse in our community. It's huge and really exciting."}, {"date": "2025-09-08", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Kelly the PM from CD project: I also gave her a bunch of items to get the contractors to fix and she is quarterbacking that so they can get all this rectified."}, {"date": "2025-09-05", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "A big conduct case in Residence shot up to the VP and Provost level. Gabby and Madeline were super on the ball and had a great summary ready with all the ways the student was being supported and accused being investigated. If I was the Director at the U of A, this incident would have been my entire day de-railed, but because Gabby and Madeline had everything on lock, it was a simple response from me acknowledging the great work they have done. A great team is EVERYTHING. Level 5s all around!"}, {"date": "2025-09-05", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Leo and Jam! they are gems, I am taking my team to Jamisons on Wednesday as they deserve it! what a push and continued push as we carve through all these request. I only thought it was fitting to invite them as well :) Derek was thrilled and they seemed to be excited as well."}, {"date": "2025-09-04", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Coach! Thank you for making me feel seen and less alone today."}, {"date": "2025-09-04", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 5, "physical": 0, "praise": "I would like to praise you again, just for being my champion and always inspiring me to do different things so I don\u2019t get beaten down by facilities and fall into that same deep hole of bare minimum"}, {"date": "2025-09-03", "name": "Cody Cyr", "feeling": 4, "stress": 1, "breaks": 1, "productivity": 5, "physical": 1, "praise": "At gym now haha.\n\nHmm \ud83e\udd14 Natasha from the project team , we have been giving her shit everyday that needs fixing from\nThe Reno and she\u2019s been pushing ED to get their contractors back"}, {"date": "2025-09-03", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Shane - he was really good in the meeting this morning. It felt nice that he understood the merit behind my questions and supported them despite the 'other approaches' around the room - even if it was just looking at him and knowing he understood what I was trying to get at without exchanging words.\nCoach - thx for letting me vent and making me laugh. It helps for sure :)"}, {"date": "2025-09-02", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "YOU!!! despite all you have been going through you make time for others, and its fucken inspiring.. that is all! :)"}, {"date": "2025-09-02", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 5, "physical": 1, "praise": "The makers of Haagen Daz pb and choc ice cream. My bestie Scott who is the most amazing support person in my world. My mom for keeping me alive with food, clean clothes. I am so fortunate to have amazing humans and supports in my life. Shane for enjoying Lioness: Special Ops as much as I do and nerding a bit about it with me. Soundtrack: \"I can do it with a broken heart\" by TS"}, {"date": "2025-08-29", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 3, "physical": 1, "praise": "I\u2019ll echo Terry I had him also prioritize some stuff for housing team! He\u2019s had a productive ass weak and he got a bit emotional when I told him how much I appreciated him this week he\u2019s a softy at heart ."}, {"date": "2025-08-29", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "^I count my physical activity as running around campus this week. Does that count? lol. I want to praise Terry today - he prioritized one of my work requests from a tough parent and prevented an afternoon of explosive emails for me. Yaay! Also grateful for Sandy from the Landing. It's been weird not having her welcoming smile this year - I just learned today that her husband fell ill over the summer and passed suddenly. Grateful to be reminded to cherish every moment even when the reminders are tragic. Grateful for the students for giving me their energy jolt!"}, {"date": "2025-08-28", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Uday - absolutely killing it for us. Also he makes me laugh because if a parent complains about the cleanliness of the room and I tell him to check out the room with me, he gets super quiet and I can tell he's actually super upset that I'm involved - in a good way - like Britt shouldn't have to deal with this. Enneagram type 9 for the win! Sometimes the peacemakers have the hugest rage within. LOL I love it."}, {"date": "2025-08-27", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 5, "breaks": 1, "productivity": 3, "physical": 0, "praise": "Ellis Don for not putting us in a position that the U of at folks are in right now. Karl, again, for challenging himself on teams and learning the residence system for his first move in day. Derek for letting me emotionally process TS\u2019s engagement with him on his B-Day lunch LOL"}, {"date": "2025-08-27", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Weekend crew for repping FM :)\n\nannnnd coffee and ibuprofen I had a amazing super fun weekend but my body needs a detox hahah, and catching up on everything is not possible today!"}, {"date": "2025-08-21", "name": "Cody Cyr", "feeling": 4, "stress": 1, "breaks": 1, "productivity": 5, "physical": 0, "praise": "Shane!! He met with James , or spoke with him and Shane had so much nice things to say about me! \ud83e\udd13\ud83e\udd13 wonder who he heard all this nonsense from"}, {"date": "2025-08-21", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Taha for his work with Starrez for roommate agreements, move in inspections, program proposals, engagement logs, duty rounds - he is bringing the RET team super close to having StarRez as their 'one stop shop' for all job accountabilities.\nCody! Thank you so much for the morning inspiration from your incredible Power BI tool! Friggn gamechanger for all PMs!!! Email templates to come... omg WILD! I can see the island on the horizon and I can feel the sunshine on my face!"}, {"date": "2025-08-20", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Uday is just an incredible human eh? I can't handle how awesome he is. If you have ever read Susan Caine's 'Quiet' - he is the epitome of that super helpful, intelligent and analytical quiet leader and he is the perfect peaceful counter to Derek."}, {"date": "2025-08-20", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 1, "productivity": 5, "physical": 0, "praise": "DOUG! hahah he is a workhorse I mentioned some lights out in DC back entrance and him and Jesse tackled it right away (different lights then our new ones) beside the big ugly yellow paint."}, {"date": "2025-08-19", "name": "Cody Cyr", "feeling": 3, "stress": 5, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Taylor our bubbly CA friend sent a nice message my way when I fixed a sink for her :) we rarely get positive emails so its nice :)"}, {"date": "2025-08-19", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "It's super hard to pick today! I look at everyone around our Residence Services table this morning and each and every person is totally ROCKING IT in their own ways! We've been building our Residence program up to be in this place for almost 3 years now. It's wild how far we've come and so fast! I feel so privileged to be surrounded by such passionate and talented people everyday. Wow!"}, {"date": "2025-08-18", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 5, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Of course YOU Coach Cody with your amazingly meaningful beautiful card and your purrfect kitty costumed in a dino soft squishy beacon of joy! Thank you! You took my breath away and your timing is wild. This morning Jari decided to sling some anger, guilt, shame, control texts my way and I was not okay. You are a very special human. Millions of buckets of gratitude with stars and sparkles and soundtracks with steel guitar! I promise my dinosaur is only getting more awesome and roary going through this - especially thanks to being surrounded by my incredible soul-friends like you. :)"}, {"date": "2025-08-18", "name": "Cody Cyr", "feeling": 5, "stress": 1, "breaks": 0, "productivity": 5, "physical": 1, "praise": "Derek\u2019s team! They are working away at getting KA and RU move in ready for students and it\u2019s a tall order!"}, {"date": "2025-08-15", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "You - I'm grateful for our friendship. Thank you for the great music pump up this morning. Also - I want to apologize for giving you a hard time about Angela's birthday. That was full on projection on my part which isn't cool for a friend to do to another friend. Last year the long distance was hitting my relationship pretty hard and Jari didn't plan anything for my b-day because he 'wasn't feeling it'. I was so hurt and I think it hurt extra because it was a reality check of just how much our relationship was crumbling despite my constant hustle to keep it going. This year, about a month out from my b-day, I thought about how nothing was different from last year and the likelihood of me crying on my b-day was pretty high. It was a \"shame on you for making me cry on my b-day one time, shame on me for making me cry on my b-day two years in a row\" so it was a big catalyst for me ending things in mid July (amongst other factors, but it was one in there). Anyways, your relationship is NOT my former relationship and I'm sure you are going to celebrate in the way that feels right and sacred for your unique marriage. Again, sorry for being an asshole. You don't deserve that at all."}, {"date": "2025-08-15", "name": "Cody Cyr", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "The CA's and their overflowing energy and enthusiasm!"}, {"date": "2025-08-14", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 1, "productivity": 3, "physical": 1, "praise": "Amber from Campus Living Centres for giving me an epic tour of Encore and doing a super empathy exchange over lunch. She oversees 9 buildings across Canada including Ontario and she's really plugged into student housing trends being with CLC. It was sweet and de-stressing to be validated by someone who 'gets it' and be reminded that no matter how stressed we are now, we are also so friggn' lucky. Ontario is a bloodbath. Imagine 50% occupancy. We'd be f-ed."}, {"date": "2025-08-14", "name": "Cody Cyr", "feeling": 4, "stress": 1, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Going to take this one to be selfish and praise myself I believe I have come up with a super cool idea to track out PM tasks beautifully, and one more step closer to working from an island somewhere."}, {"date": "2025-08-13", "name": "Cody Cyr", "feeling": 2, "stress": 4, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Plamen our GMW worker , every single damn day he just smiles and makes me laugh always \u201cBIG BOSS\u201d and a big hug \ud83e\udd70"}, {"date": "2025-08-13", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 5, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Terry! I was crashing and needed some vibes so I sat down with Terry before lunch and he talked to me all about his leadership class with James. It was an awesome in depth conversation that truly filled my cup. Terry has all the very best traits of someone with a lot of enneagram type 6 energy and it's always so awesome to hear about his values - particularly safety, support, trust, and a well stocked fridge! :)"}, {"date": "2025-08-12", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 5, "breaks": 0, "productivity": 5, "physical": 1, "praise": "The epic and awesome Candice Chen! No one lights a fire under my ass like her! LOL"}, {"date": "2025-08-12", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Terry and Ritchie - It has been a long two weeks without these Fella's so was nice to have some laughs around the office again and bullshit a bit. Oh and also the lighter workload!"}, {"date": "2025-08-11", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 4, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Gurneet from Aloft is going to have to do quite a bit of inventory tetris for us for the Aloft Students, but she's always so awesome and positive on the phone. I wish I could poach her! Doug - first day back and right on the ball with my work requests. Paul - nice chat about the Blue Jays - he mentioned really enjoying working move in which was nice. Such a positive guy! Taha and Emilie - I have never been so calm going into CA training in years. They have it! I'm so proud! Sela, Lamiley and TJ are working really hard to fill our buildings as much as possible. It's looking promising!"}, {"date": "2025-08-11", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 1, "productivity": 4, "physical": 1, "praise": "My friend Britt for setting the day off right with some steel guitar! Haha :) and chat gpt for scanning through elevator bids and grouping them for me in record fucken time .."}, {"date": "2025-08-08", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 2, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Sarah Louw - UCalgary lawyer gave me helpful advice for a student case ; Emilie Heaton - she is absolutely killing it for CA training and she gave me a really nice reminder of how far we have come since last year. It\u2019s just so massive. We are on such a good track now w the RET team. Going from spending 30% of our time crying w HR to going to having the bandwidth to setup starrez and so many other aspect of training with granular detail. Feels super good to see the dept rise and grow like this.\nLeigh-Anne for submitting all my work requests. There were a few!"}, {"date": "2025-08-08", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 1, "praise": "The consultant from GEC for making me laugh in an email chain we had back and forth :) Also I will praise the fuck out of the sun gods if they can produce wtf is going on here."}, {"date": "2025-08-07", "name": "Brittanie Walker-Reid", "feeling": 1, "stress": 4, "breaks": 1, "productivity": 2, "physical": 0, "praise": "Me for keeping my poker face at lunch as Vanessa announced at the potluck that she is pregnant with a baby girl."}, {"date": "2025-08-07", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "Rob.T .. Dealing with a very tricky hot water issue in Cascade and he is working tirelessly to make sure its restored."}, {"date": "2025-08-06", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 3, "breaks": 1, "productivity": 4, "physical": 1, "praise": "So many things to be grateful for! Wow! Where do we even start?!?!? 1.) Cody - thank you so much for the VC data and supporting Candice so fast. Level 5! 2.) It's really something that we have all the beautiful renos done ahead of student move in. So much incredible work got done this summer! Wow! My heart is SO FULL with gratitude. I can't wait to hear from students! 3.) Verity Turpin (VP Student Services) for anticipating something I was pissed about with the student union last year and supporting ahead of time so I wouldn't be pissed again this year! 4.) Derek and the Housekeeping team for the lovely b-day card and TaylorSwift Cat Housekeeping Shirt! lol It's a masterpiece and the card theme is wildly on point! Hit me right in the feels! 5.) ChatGBT - I can't wait for humanoid robots. LOL jkjk,,,maybe not jk 6.) In true Snoop Dog style: Me! For all the work I have done throughout my life that has resourced me in mental, emotional, spiritual, and financial ways to weather the storm I'm occupying in a way that means I am growing in an incredible direction."}, {"date": "2025-08-05", "name": "Cody Cyr", "feeling": 3, "stress": 3, "breaks": 1, "productivity": 4, "physical": 0, "praise": "Rob! looked after the queue this morning while I wrote my test :) And also is going to help tomorrow. I am suppose to be off Friday but I will switch this to tomorrow to go fishing then work Friday :)"}, {"date": "2025-08-01", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 1, "productivity": 5, "physical": 1, "praise": "Cody for putting a 0 option for break-taking - super realistic and helpful to capture + for grinding high stress on your long weekend Friday! Rest well this weekend my friend! Whiskey, cigars, bad TV, and smashing weights at the gym! Whoot!\n\nSusan Austen - she has been an amazing support today collaborating with a student with some very serious mental health issues and super harassing behaviour #brutal Susan is so awesome I can't even articulate how much.\n\nNathan Mollard (Dinos Football Coach) - brought us Dinos football sweaters to acknowledge the 'over and above' we have done to support his players with housing. Very cool of him to take time to come by w gifts.\n\nMagda's husband Grant (he works in Kines) for giving me tattoo artist recommendations. He always makes me laugh! He's definitely an enneagram type 7 (makes me laugh that he's paired with Magda who is a very different personality :) )\n\n\n\n\n\n"}, {"date": "2025-08-01", "name": "Cody Cyr", "feeling": 3, "stress": 5, "breaks": 0, "productivity": 5, "physical": 0, "praise": "I don\u2019t even know it\u2019s mayhem"}, {"date": "2025-07-31", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Everyone who contributed in some way to my little office b-day party yesterday. That was really special. People will never know just how much I needed it in that particular moment :) I'm super grateful."}, {"date": "2025-07-31", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "EllisDon - they have been a pleasure to work with and make sure timelines are being met - holding contractors accountable so we can all reach project completion in time!"}, {"date": "2025-07-30", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Mike and his team from Abell pest control. I think we are going to get some outstanding service from them and they seem to really care about student well being :)"}, {"date": "2025-07-29", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 3, "physical": 0, "praise": "Derek for inviting me to coffee literally just to check in on me this morning.\n\nSusan for nerding with me on the enneagram and conflict management.\n\nHarriet for reminding me of my why.\n\nCarl at the front desk for making keys so Taha can focus on work that will move us forward with StarRez.\n\nKenzie Kettenbach (you may remember her from the DC project). She inspires me tremendously with her commitment to creating interior design which is inclusive and accessible.\n\nRick Gysen - Irrefutably the best leader on campus - his capacity for empathy and willingness to sit with pain without distracting or checking out is expansive and suggestive that he has went through his own stuff, worked on himself, and very much integrated his experiences. His skillset is super rare in a leader and when I'm on the edge of a panic attack, he might be the only person on campus who can ground me.\n\nCody - for a nice sunshine walk path and reminding me to shut down in the best ways possible. :)\n\nVanessa and Alanna from the Residence Advisory Committee on Gender and Sexualized Violence. They found a facilitator of men's cooking classes from the School of Social Work to work in residence. The facilitators weave in conversations about communication with intimate partners, consent, masculinity and identity. It's awesome and I'm so excited for this program. Feels hopeful. :)\n"}, {"date": "2025-07-29", "name": "Cody Cyr", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Derek and his team! I have given them a few stacks of work requests to help out and they have handled them beautify without hiccup!"}, {"date": "2025-07-28", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 3, "physical": 0, "praise": "Cody for coming in on his WFH day and because I used the copper resources for the first time on Friday. Our Housekeepers are going to be super thrilled with their surprise and it wouldn't be possible if it wasn't for you! THANK YOU!"}, {"date": "2025-07-28", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Rob Teasdale for stepping up in Terry's absence he is attending some meetings that have me double booked and making my life easier, he is an absolute asset :)"}, {"date": "2025-07-25", "name": "Brittanie Walker-Reid", "feeling": 2, "stress": 2, "breaks": 0, "productivity": 1, "physical": 0, "praise": "Angelica for vibeing with me for 4.5 hours. She is the most amazing human ever. Wow."}, {"date": "2025-07-24", "name": "Cody Cyr", "feeling": 4, "stress": 3, "breaks": 0, "productivity": 5, "physical": 0, "praise": "Blake been killing it and learning super fast knocking out lots of plumbing requests, and Terry for teaching him the ropes and helping when he gets stuck, which in turn motivates my ass!"}, {"date": "2025-07-24", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 5, "breaks": 0, "productivity": 3, "physical": 0, "praise": "TJ was a rockstar today. He sent out an email summarizing where we are at for applications and more money made on early arrivals than we thought. It was a hopeful email that fingers crossed will mean I can return money to manager's budgets, support and resource more students, and fix more things! Whoot!"}, {"date": "2025-07-23", "name": "Cody Cyr", "feeling": 3, "stress": 3, "breaks": 0, "productivity": 2, "physical": 0, "praise": "I recieved a call from Blake that a certain someone had come and dropped some treats off for our team. In a time were we are all working hard to make-up being short staff. This person came in clutch, to note this was def not \"3\" behavior. Thank you my friend.\n\n* I feel my productivity has sucked today due to the amount of meetings and construction walk throughs haha."}, {"date": "2025-07-23", "name": "Brittanie Walker-Reid", "feeling": 5, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "TJ, Sela, Natasha, and Lamiley - They are ahead of the game, working super hard to fill our buildings to the brim so we can recover budget losses and give money back to the departments\nKelsey (Counselor in Residence) - for coming to my office and talking about Andrea Gibson and their incredible impact on the world and, of course, us in our 20s\nDebbie (New events coordinator) - for sending me info on Dance Communities for my brother and inviting me and my mum to go with her to the Highland Games in Canmore on the Sept Long Weekend\nKristin - for advocating for us for cleaning KA and RU so it's not so heavy on the housekeeping team\nUDay - He offered to buy me coffee because he felt bad for not replying to my email. He is the kindest soul you will ever meet. It's incredible."}, {"date": "2025-07-22", "name": "Cody Cyr", "feeling": 2, "stress": 4, "breaks": 0, "productivity": 3, "physical": 0, "praise": "My entire GMW team. Marcel and Teo are away and they are trying thier best to pick up the slack shorthanded. Also our new Hire Blake for being throw into the fire! Karl went on leave so Blake has been managing the weekends by himself."}, {"date": "2025-07-22", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Emilie - she's working on a rough case with families with Varsity Courts and she's so administratively diligent along with the lawyers that if the students appeal (and they will), I am rock solid and wont have to change a thing. Zach for posting the Residence new student guide on Linkedin when I was nervous because of how the stalker might react. It was a behind the scenes moment of allyship that was very cool of him."}, {"date": "2025-07-21", "name": "Brittanie Walker-Reid", "feeling": 1, "stress": 5, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Harriet for being amazing and pushing me to be awesome!"}, {"date": "2025-07-18", "name": "Brittanie Walker-Reid", "feeling": 4, "stress": 4, "breaks": 0, "productivity": 3, "physical": 0, "praise": "Cody and his team for their work and impact on the VIP Counselor Fly In Group. I had an appreciation meeting with he Housekeeping Leads today and they shared they loved the collaboration with Residence Facilities on these rooms. Support was fast, efficient and friendly. So many counselors from across the world have shared in detail on LinkedIN that their experience was absolutely incredible. The hospitality and care shared by the Residence Facilities team was a piece of that first impression puzzle that made a massive difference!"}, {"date": "2025-07-17", "name": "Brittanie Walker-Reid", "feeling": 3, "stress": 4, "breaks": 0, "productivity": 3, "physical": 0, "praise": "Coach Cody for being the friggn\u2019 best ever!!!"}, {"date": "2025-07-17", "name": "Cody Cyr", "feeling": 4, "stress": 2, "breaks": 0, "productivity": 4, "physical": 0, "praise": "Britt!"}];
+
+let period = 30;
+let metric = 'feeling';
+let trendChart, distChart, monthlyChart;
+
+function setPeriod(p, btn) {
+  period = p === 'all' ? 99999 : parseInt(p);
+  document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  updateCharts();
+}
+
+function getFiltered() {
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - period);
+  return RAW_DATA.filter(d => d.date && new Date(d.date) >= cutoff);
+}
+
+function avg(arr) {
+  const valid = arr.filter(v => v != null);
+  if (!valid.length) return null;
+  return (valid.reduce((a,b) => a+b, 0) / valid.length).toFixed(2);
+}
+
+function getByPerson(data, name) {
+  return data.filter(d => d.name.includes(name));
+}
+
+function updateCharts() {
+  metric = document.getElementById('metricSelect').value;
+  const data = getFiltered();
+  renderAvg(data);
+  renderTrend(data);
+  renderDist(data);
+  renderHabits(data);
+  renderMonthly();
+}
+
+function renderAvg(data) {
+  const cody = getByPerson(data, 'Cody');
+  const brit = getByPerson(data, 'Brittanie');
+  const metrics = ['feeling','stress','productivity'];
+  const labels = {'feeling':'Mood','stress':'Stress','productivity':'Productivity'};
+  const emojis = {'feeling':'😊','stress':'😤','productivity':'⚡'};
+
+  let html = '';
+  metrics.forEach(m => {
+    const ca = avg(cody.map(d=>d[m]));
+    const ba = avg(brit.map(d=>d[m]));
+    const pct_c = ca ? (ca/5*100) : 0;
+    const pct_b = ba ? (ba/5*100) : 0;
+    html += `
+    <div style="margin-bottom:18px">
+      <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px">${emojis[m]} ${labels[m]}</div>
+      <div class="mood-row">
+        <div class="mood-person" style="color:var(--cody)">Cody</div>
+        <div class="mood-bar-bg"><div class="mood-bar-fill" style="width:${pct_c}%;background:var(--cody)">${ca ? ca : '—'}</div></div>
+        <div class="mood-val" style="color:var(--cody)">${ca || '—'}</div>
+      </div>
+      <div class="mood-row">
+        <div class="mood-person" style="color:var(--brit)">Brit</div>
+        <div class="mood-bar-bg"><div class="mood-bar-fill" style="width:${pct_b}%;background:var(--brit)">${ba ? ba : '—'}</div></div>
+        <div class="mood-val" style="color:var(--brit)">${ba || '—'}</div>
+      </div>
+    </div>`;
+  });
+  document.getElementById('avgContent').innerHTML = html;
+}
+
+function renderTrend(data) {
+  const sorted = [...data].sort((a,b) => a.date.localeCompare(b.date));
+  const codyData = {}, britData = {};
+  sorted.forEach(d => {
+    if (d[metric] == null) return;
+    const week = d.date.slice(0,7); // month grouping for cleaner lines
+    if (d.name.includes('Cody')) {
+      if (!codyData[d.date]) codyData[d.date] = [];
+      codyData[d.date].push(d[metric]);
+    } else {
+      if (!britData[d.date]) britData[d.date] = [];
+      britData[d.date].push(d[metric]);
+    }
+  });
+
+  const allDates = [...new Set(sorted.map(d=>d.date))].sort();
+  const codyAvgs = allDates.map(date => {
+    const vals = codyData[date];
+    return vals ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+  });
+  const britAvgs = allDates.map(date => {
+    const vals = britData[date];
+    return vals ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+  });
+
+  const labels = allDates.map(d => {
+    const dt = new Date(d);
+    return dt.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+  });
+
+  if (trendChart) trendChart.destroy();
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  trendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Cody',
+          data: codyAvgs,
+          borderColor: '#C8A84B',
+          backgroundColor: 'rgba(200,168,75,0.08)',
+          pointBackgroundColor: '#C8A84B',
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          borderWidth: 2,
+          tension: 0.4,
+          spanGaps: true,
+          fill: true
+        },
+        {
+          label: 'Brittanie',
+          data: britAvgs,
+          borderColor: '#CC0000',
+          backgroundColor: 'rgba(204,0,0,0.06)',
+          pointBackgroundColor: '#CC0000',
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          borderWidth: 2,
+          tension: 0.4,
+          spanGaps: true,
+          fill: true
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { intersect: false, mode: 'index' },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,0.04)' },
+          ticks: { color: '#666', maxTicksLimit: 8, font: { size: 11 } },
+          border: { color: '#333' }
+        },
+        y: {
+          min: 1, max: 5,
+          grid: { color: 'rgba(255,255,255,0.04)' },
+          ticks: { color: '#666', stepSize: 1, font: { size: 11 } },
+          border: { color: '#333' }
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#2a2a2a',
+          borderColor: '#444',
+          borderWidth: 1,
+          titleColor: '#e8e8e8',
+          bodyColor: '#aaa',
+          padding: 10,
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y ? ctx.parsed.y.toFixed(1) : 'N/A'}`
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderDist(data) {
+  const cody = getByPerson(data, 'Cody');
+  const brit = getByPerson(data, 'Brittanie');
+  const countDist = (arr) => [1,2,3,4,5].map(v => arr.filter(d=>d[metric]===v).length);
+
+  if (distChart) distChart.destroy();
+  const ctx = document.getElementById('distChart').getContext('2d');
+  distChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['1','2','3','4','5'],
+      datasets: [
+        { label:'Cody', data: countDist(cody), backgroundColor:'rgba(200,168,75,0.7)', borderRadius: 4 },
+        { label:'Brittanie', data: countDist(brit), backgroundColor:'rgba(204,0,0,0.6)', borderRadius: 4 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { grid: {color:'rgba(255,255,255,0.04)'}, ticks:{color:'#666',font:{size:11}}, border:{color:'#333'} },
+        y: { grid: {color:'rgba(255,255,255,0.04)'}, ticks:{color:'#666',font:{size:11}}, border:{color:'#333'} }
+      },
+      plugins: {
+        legend: { labels: { color:'#888', font:{size:11}, boxWidth: 12 } },
+        tooltip: { backgroundColor:'#2a2a2a', borderColor:'#444', borderWidth:1, titleColor:'#e8e8e8', bodyColor:'#aaa' }
+      }
+    }
+  });
+}
+
+function renderHabits(data) {
+  const cody = getByPerson(data, 'Cody');
+  const brit = getByPerson(data, 'Brittanie');
+  const pct = (arr, key) => arr.length ? Math.round(arr.filter(d=>d[key]===1).length/arr.length*100) : 0;
+
+  const cb = pct(cody,'breaks'), bb = pct(brit,'breaks');
+  const cp = pct(cody,'physical'), bp = pct(brit,'physical');
+
+  document.getElementById('habitsContent').innerHTML = `
+    <div style="margin-bottom:20px">
+      <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px">☕ Breaks Taken</div>
+      <div class="mood-row">
+        <div class="mood-person" style="color:var(--cody)">Cody</div>
+        <div class="mood-bar-bg"><div class="mood-bar-fill" style="width:${cb}%;background:var(--cody)">${cb}%</div></div>
+        <div class="mood-val" style="color:var(--cody);font-size:14px">${cb}%</div>
+      </div>
+      <div class="mood-row">
+        <div class="mood-person" style="color:var(--brit)">Brit</div>
+        <div class="mood-bar-bg"><div class="mood-bar-fill" style="width:${bb}%;background:var(--brit)">${bb}%</div></div>
+        <div class="mood-val" style="color:var(--brit);font-size:14px">${bb}%</div>
+      </div>
+    </div>
+    <div>
+      <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px">🏃 Physical Activity</div>
+      <div class="mood-row">
+        <div class="mood-person" style="color:var(--cody)">Cody</div>
+        <div class="mood-bar-bg"><div class="mood-bar-fill" style="width:${cp}%;background:var(--cody)">${cp}%</div></div>
+        <div class="mood-val" style="color:var(--cody);font-size:14px">${cp}%</div>
+      </div>
+      <div class="mood-row">
+        <div class="mood-person" style="color:var(--brit)">Brit</div>
+        <div class="mood-bar-bg"><div class="mood-bar-fill" style="width:${bp}%;background:var(--brit)">${bp}%</div></div>
+        <div class="mood-val" style="color:var(--brit);font-size:14px">${bp}%</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderMonthly() {
+  const byMonth = {};
+  RAW_DATA.forEach(d => {
+    if (!d.date) return;
+    const m = d.date.slice(0,7);
+    if (!byMonth[m]) byMonth[m] = {feeling:[], stress:[], productivity:[]};
+    ['feeling','stress','productivity'].forEach(k => { if(d[k]) byMonth[m][k].push(d[k]); });
+  });
+  const months = Object.keys(byMonth).sort();
+  const avgArr = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+  const monthLabels = months.map(m => {
+    const [y,mo] = m.split('-');
+    return new Date(y,parseInt(mo)-1,1).toLocaleDateString('en-CA',{month:'short',year:'2-digit'});
+  });
+
+  if (monthlyChart) monthlyChart.destroy();
+  const ctx = document.getElementById('monthlyChart').getContext('2d');
+  monthlyChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: monthLabels,
+      datasets: [
+        { label:'Mood', data: months.map(m=>avgArr(byMonth[m].feeling)), borderColor:'#C8A84B', pointBackgroundColor:'#C8A84B', borderWidth:2, tension:0.4, pointRadius:4 },
+        { label:'Stress', data: months.map(m=>avgArr(byMonth[m].stress)), borderColor:'#CC0000', pointBackgroundColor:'#CC0000', borderWidth:2, tension:0.4, pointRadius:4 },
+        { label:'Productivity', data: months.map(m=>avgArr(byMonth[m].productivity)), borderColor:'#5b9bd5', pointBackgroundColor:'#5b9bd5', borderWidth:2, tension:0.4, pointRadius:4 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#666',font:{size:11}}, border:{color:'#333'} },
+        y: { min:1, max:5, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#666',font:{size:11}}, border:{color:'#333'} }
+      },
+      plugins: {
+        legend: { labels:{color:'#888',font:{size:11},boxWidth:12} },
+        tooltip: { backgroundColor:'#2a2a2a', borderColor:'#444', borderWidth:1, titleColor:'#e8e8e8', bodyColor:'#aaa' }
+      }
+    }
+  });
+}
+
+function renderHeatmap() {
+  const counts = {};
+  RAW_DATA.forEach(d => {
+    if (!d.date) return;
+    counts[d.date] = (counts[d.date] || 0) + 1;
+  });
+
+  const dates = Object.keys(counts);
+  const minDate = new Date(Math.min(...dates.map(d=>new Date(d))));
+  const maxDate = new Date(Math.max(...dates.map(d=>new Date(d))));
+
+  // Build grid of ~52 weeks
+  const start = new Date(minDate);
+  start.setDate(start.getDate() - start.getDay()); // start Sunday
+  const cells = [];
+  const cur = new Date(start);
+  while (cur <= maxDate) {
+    cells.push(new Date(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+
+  const grid = document.getElementById('heatmapGrid');
+  grid.innerHTML = '';
+  grid.style.gridTemplateColumns = `repeat(${Math.ceil(cells.length/7)}, 1fr)`;
+
+  // Reorder: columns are weeks, rows are days — group by week
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    weeks.push(cells.slice(i, i+7));
+  }
+
+  // Render column by column (week by week, day by day)
+  for (let day = 0; day < 7; day++) {
+    for (let week = 0; week < weeks.length; week++) {
+      const date = weeks[week][day];
+      if (!date) { grid.appendChild(document.createElement('div')); continue; }
+      const dateStr = date.toISOString().slice(0,10);
+      const count = counts[dateStr] || 0;
+      const cell = document.createElement('div');
+      cell.className = 'hm-cell';
+      if (count === 1) cell.style.background = 'rgba(200,168,75,0.35)';
+      else if (count === 2) cell.style.background = 'rgba(200,168,75,0.7)';
+      else if (count > 2) cell.style.background = '#C8A84B';
+
+      cell.addEventListener('mousemove', (e) => {
+        const tip = document.getElementById('tooltip');
+        tip.style.display = 'block';
+        tip.style.left = (e.clientX + 12) + 'px';
+        tip.style.top = (e.clientY - 30) + 'px';
+        tip.innerHTML = `<strong>${dateStr}</strong><br>${count} check-in${count!==1?'s':''}`;
+      });
+      cell.addEventListener('mouseleave', () => { document.getElementById('tooltip').style.display='none'; });
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function renderPraise() {
+  const withPraise = RAW_DATA.filter(d => d.praise && d.praise.trim())
+    .sort((a,b) => b.date.localeCompare(a.date))
+    .slice(0, 20);
+
+  const wall = document.getElementById('praiseWall');
+  wall.innerHTML = withPraise.map(d => {
+    const isCody = d.name.includes('Cody');
+    const dt = new Date(d.date);
+    const dateStr = dt.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'});
+    const praise = d.praise.replace(/\n/g,'<br>').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/&lt;br&gt;/g,'<br>');
+    return `<div class="praise-entry">
+      <div class="praise-meta">
+        <div class="praise-date">${dateStr}</div>
+        <div class="praise-who ${isCody?'cody':'brit'}">${isCody?'Cody':'Brit'}</div>
+      </div>
+      <div class="praise-text">${praise}</div>
+    </div>`;
+  }).join('');
+}
+
+function initHeader() {
+  document.getElementById('totalEntries').textContent = RAW_DATA.length;
+  const dates = RAW_DATA.filter(d=>d.date).map(d=>d.date).sort();
+  const d1 = new Date(dates[0]);
+  const d2 = new Date(dates[dates.length-1]);
+  const days = Math.round((d2-d1)/(1000*60*60*24));
+  document.getElementById('dateSpan').textContent = days;
+  document.getElementById('footerDate').textContent = `Data through ${d2.toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'})}`;
+}
+
+// Init
+initHeader();
+updateCharts();
+renderHeatmap();
+renderPraise();
+</script>
+</body>
+</html>
